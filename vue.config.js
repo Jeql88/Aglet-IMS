@@ -17,7 +17,7 @@ module.exports = defineConfig({
     proxy: {
       // Keep existing /api proxy (useful for any legacy calls)
       "^/api": {
-        target: "https://localhost:7183",
+        target: "http://localhost:5172",
         changeOrigin: true,
         secure: false, // self-signed dev certs
         ws: true,
@@ -26,7 +26,7 @@ module.exports = defineConfig({
       },
       // New proxies for each controller, removing the /api prefix
       "^/(Shoes|Suppliers|PurchaseRecord|StockTransmission)": {
-        target: "https://localhost:7183",
+        target: "http://localhost:5172",
         changeOrigin: true,
         secure: false,
         ws: true,

@@ -38,3 +38,6 @@ app.use(ElementPlus);
 app.component("v-chart", ECharts);
 
 app.use(store).use(router).mount("#app");
+
+// Initialize WebSocket connection
+store.dispatch("initWebSocket");

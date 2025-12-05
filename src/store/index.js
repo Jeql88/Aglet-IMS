@@ -1,5 +1,6 @@
 import { createStore } from "vuex";
 import { getJson, postJson, putJson, deleteJson } from "@/api/http";
+import websocketService from "@/services/websocket";
 
 const LOW_STOCK_THRESHOLD = 2;
 
@@ -26,7 +27,7 @@ function shoeStateToDto(s) {
     brand: s.Brand,
     model: s.Model,
     colorway: s.Colorway,
-    size: String(s.Size), // backend size is string (per error)
+    size: String(s.Size),
     condition: s.Condition,
     purchasePrice: s.PurchasePrice,
     currentStock: s.CurrentStock,
@@ -35,7 +36,6 @@ function shoeStateToDto(s) {
 
 function supplierDtoToState(dto) {
   return {
-    // Keep "sources" namespace used by the UI
     SourceID: dto.supplierId,
     Name: dto.name,
     ContactInfo: dto.contactInfo,
@@ -56,8 +56,8 @@ function stockTxDtoToState(dto) {
   return {
     TransactionID: dto.transactionId,
     ShoeID: dto.shoeId,
-    TransactionType: typeStr, // "In" | "Out" | "Adjustment"
-    Quantity: dto.quantity, // keep positive; consumers display +/- based on type
+    TransactionType: typeStr,
+    Quantity: dto.quantity,
     Date: dto.date,
     Notes: dto.notes,
   };
@@ -80,9 +80,7 @@ function purchaseDtoToState(dto) {
   return {
     PurchaseID: dto.purchaseId,
     ShoeID: dto.shoeId,
-    // Prefer supplierId if present; fallback to sourceId for compatibility
     SourceID: dto.supplierId ?? dto.sourceId,
-    // Accept either 'purchase' or 'purchaseDate' from backend
     PurchaseDate: dto.purchase ?? dto.purchaseDate,
     Quantity: dto.quantity,
     UnitPrice: dto.unitPrice,
@@ -100,10 +98,8 @@ function purchaseStateToDto(p) {
   return {
     purchaseId: p.PurchaseID,
     shoeId,
-    // Send both, server will bind the one it expects
     supplierId,
     sourceId: supplierId,
-    // Backend requires 'purchase' field; also send 'purchaseDate' for compatibility
     purchase: new Date(d).toISOString(),
     purchaseDate: new Date(d).toISOString(),
     quantity,
@@ -125,19 +121,6 @@ function formatDateISO(dateStr) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-// Format a Date object to local time without timezone suffix: "YYYY-MM-DDTHH:mm:ss"
-// function formatLocalDateTime(d) {
-//   if (!(d instanceof Date)) d = new Date(d);
-//   if (isNaN(d)) return "";
-//   const yyyy = d.getFullYear();
-//   const mm = String(d.getMonth() + 1).padStart(2, "0");
-//   const dd = String(d.getDate()).padStart(2, "0");
-//   const hh = String(d.getHours()).padStart(2, "0");
-//   const mi = String(d.getMinutes()).padStart(2, "0");
-//   const ss = String(d.getSeconds()).padStart(2, "0");
-//   return `${yyyy}-${mm}-${dd}T${hh}:${mi}:${ss}`;
-// }
-
 async function fetchAllPaged(path, mapItem, pageSize = 100) {
   let pageNumber = 1;
   let out = [];
@@ -156,7 +139,6 @@ async function fetchAllPaged(path, mapItem, pageSize = 100) {
   return out;
 }
 
-// Normalize paging envelope from backend (camel or pascal)
 function unpackPageEnvelope(res) {
   if (Array.isArray(res)) {
     return {
@@ -176,7 +158,6 @@ function unpackPageEnvelope(res) {
 
 export default createStore({
   state: {
-    // Aggregated data for dashboard and non-paged usage
     data: {
       shoes: [],
       sources: [],
@@ -184,7 +165,6 @@ export default createStore({
       purchaseRecords: [],
     },
 
-    // Paged slices for large tables
     shoesPage: {
       items: [],
       totalCount: 0,
@@ -208,25 +188,22 @@ export default createStore({
     error: null,
 
     user: {
-      role: "admin", // 'admin' | 'inventory'
+      role: "admin",
     },
   },
 
   getters: {
-    // Aggregated
     shoes: (state) => state.data?.shoes ?? [],
     sources: (state) => state.data?.sources ?? [],
     stockTransactions: (state) => state.data?.stockTransactions ?? [],
     purchaseRecords: (state) => state.data?.purchaseRecords ?? [],
 
-    // Paged
     shoesPage: (state) => state.shoesPage,
     shoesPageItems: (state) => state.shoesPage.items,
     shoesPageTotal: (state) => state.shoesPage.totalCount,
     shoesPageNumber: (state) => state.shoesPage.pageNumber,
     shoesPageSize: (state) => state.shoesPage.pageSize,
 
-    // Purchase Records paged
     purchaseRecordsPage: (state) => state.purchaseRecordsPage,
     purchaseRecordsPagedItems: (state) => state.purchaseRecordsPage.items,
     purchaseRecordsTotal: (state) => state.purchaseRecordsPage.totalCount,
@@ -246,7 +223,6 @@ export default createStore({
     isAdmin: (state, getters) => getters.role === "admin",
     isInventory: (state, getters) => getters.role === "inventory",
 
-    // permissions
     canManageUsers: (state, getters) => getters.isAdmin,
     canViewReports: () => true,
     canCrudShoes: (state, getters) => getters.isAdmin || getters.isInventory,
@@ -256,7 +232,6 @@ export default createStore({
       getters.isAdmin || getters.isInventory,
     canDeleteTransactions: (state, getters) => getters.isAdmin,
     canDeleteMasterData: (state, getters) => getters.isAdmin,
-    // purchases are admin-controlled
     canCrudPurchases: (state, getters) => getters.isAdmin,
 
     lowStockThreshold: () => LOW_STOCK_THRESHOLD,
@@ -306,7 +281,6 @@ export default createStore({
     }),
 
     transactionTimeSeries: (state, getters) => {
-      // last 7 days including today
       const days = [];
       const today = new Date();
       for (let i = 6; i >= 0; i--) {
@@ -320,7 +294,6 @@ export default createStore({
         if (!byDay.has(day)) continue;
         let qty = Number(t.Quantity) || 0;
         if (t.TransactionType === "Out") qty = -Math.abs(qty);
-        // 'Adjustment' sign as provided
         byDay.set(day, (byDay.get(day) || 0) + qty);
       }
       const xAxisData = Array.from(byDay.keys());
@@ -366,8 +339,24 @@ export default createStore({
     setRole(state, role) {
       state.user.role = role;
     },
+    updateShoeStock(state, { shoeId, currentStock }) {
+      const shoe = state.data.shoes.find((s) => s.ShoeID === shoeId);
+      if (shoe) {
+        shoe.CurrentStock = currentStock;
+      }
+      const pageShoe = state.shoesPage.items.find((s) => s.ShoeID === shoeId);
+      if (pageShoe) {
+        pageShoe.CurrentStock = currentStock;
+      }
+    },
+    addTransactionFromWebSocket(state, tx) {
+      state.data.stockTransactions.unshift(tx);
+      if (state.stockTransactionsPage.items.length > 0) {
+        state.stockTransactionsPage.items.unshift(tx);
+        state.stockTransactionsPage.totalCount++;
+      }
+    },
 
-    // Replace all data at once (dashboard aggregation)
     setAll(state, payload) {
       state.data = {
         shoes: payload.shoes ?? [],
@@ -377,7 +366,6 @@ export default createStore({
       };
     },
 
-    // Paged setters
     setShoesPage(state, page) {
       state.shoesPage = page;
     },
@@ -388,7 +376,6 @@ export default createStore({
       state.purchaseRecordsPage = page;
     },
 
-    // Shoes
     addShoe(state, shoe) {
       state.data.shoes.push(shoe);
     },
@@ -406,7 +393,6 @@ export default createStore({
       state.data.shoes = state.data.shoes.filter((s) => s.ShoeID !== id);
     },
 
-    // Suppliers (sources in state)
     addSource(state, source) {
       state.data.sources.push(source);
     },
@@ -424,7 +410,6 @@ export default createStore({
       state.data.sources = state.data.sources.filter((s) => s.SourceID !== id);
     },
 
-    // Stock Transactions
     addTransaction(state, tx) {
       state.data.stockTransactions.push(tx);
     },
@@ -444,7 +429,6 @@ export default createStore({
       );
     },
 
-    // Purchases
     addPurchase(state, p) {
       state.data.purchaseRecords.push(p);
     },
@@ -466,7 +450,38 @@ export default createStore({
   },
 
   actions: {
-    // Aggregate load (used by dashboard)
+    initWebSocket({ commit }) {
+      websocketService.connect();
+
+      websocketService.on("stock_changed", (message) => {
+        console.log("[Store] Stock changed:", message);
+        commit("updateShoeStock", {
+          shoeId: message.shoeId,
+          currentStock: message.currentStock,
+        });
+
+        if (message.transactionId) {
+          const tx = {
+            TransactionID: message.transactionId,
+            ShoeID: message.shoeId,
+            TransactionType: message.transactionType === "Out" ? "Out" : "In",
+            Quantity: Math.abs(message.change),
+            Date: message.date,
+            Notes: "Stock update from Sales system",
+          };
+          commit("addTransactionFromWebSocket", tx);
+        }
+      });
+
+      websocketService.on("connected", () => {
+        console.log("[Store] WebSocket connected");
+      });
+
+      websocketService.on("disconnected", () => {
+        console.log("[Store] WebSocket disconnected");
+      });
+    },
+
     async loadAll({ commit }) {
       commit("setLoading", true);
       commit("setError", null);
@@ -479,7 +494,7 @@ export default createStore({
         ]);
         commit("setAll", {
           shoes,
-          sources: suppliers, // map to "sources" namespace expected by UI
+          sources: suppliers,
           stockTransactions: transactions,
           purchaseRecords: purchases,
         });
@@ -490,7 +505,6 @@ export default createStore({
       }
     },
 
-    // Paged loads for tables (10 per page default)
     async fetchShoesPage({ commit }, { pageNumber = 1, pageSize = 10 } = {}) {
       const res = await getJson("/Shoes", { pageNumber, pageSize });
       const env = unpackPageEnvelope(res);
@@ -534,15 +548,12 @@ export default createStore({
       commit("setRole", role);
     },
 
-    // Shoes
     async addShoe({ commit, getters, dispatch }, payload) {
       if (!getters.canCrudShoes) throw new Error("Not allowed");
       const dto = shoeStateToDto(payload);
-      // For create, backend ignores id if present
       const created = await postJson("/Shoes", { ...dto, shoeId: undefined });
       const stateObj = shoeDtoToState(created);
       commit("addShoe", stateObj);
-      // refresh current page to reflect totals/order
       await dispatch("fetchShoesPage", {
         pageNumber: getters.shoesPageNumber,
         pageSize: getters.shoesPageSize,
@@ -569,7 +580,6 @@ export default createStore({
       });
     },
 
-    // Suppliers
     async addSource({ commit, getters }, payload) {
       if (!getters.canCrudSuppliers) throw new Error("Not allowed");
       const dto = supplierStateToDto(payload);
@@ -593,7 +603,6 @@ export default createStore({
       commit("deleteSource", id);
     },
 
-    // Stock Transactions
     async addTransaction({ commit, getters, dispatch }, payload) {
       if (!getters.canAddEditTransactions) throw new Error("Not allowed");
       const dto = stockTxStateToDto(payload);
@@ -603,7 +612,6 @@ export default createStore({
       });
       const stateObj = stockTxDtoToState(created);
       commit("addTransaction", stateObj);
-      // refresh current page
       await dispatch("fetchStockTransactionsPage", {
         pageNumber: getters.stockTransactionsPageNumber,
         pageSize: getters.stockTransactionsPageSize,
@@ -630,11 +638,9 @@ export default createStore({
       });
     },
 
-    // Purchases (not yet exposed in UI, but wired for completeness)
     async addPurchase({ commit, getters, dispatch }, payload) {
       if (!getters.isAdmin) throw new Error("Not allowed");
       const dto = purchaseStateToDto(payload);
-      // Auto-calc total cost on the API payload to enforce correctness
       const qty = Number(dto.quantity) || 0;
       const unit = Number(dto.unitPrice) || 0;
       dto.totalCost = Number((qty * unit).toFixed(2));
@@ -644,7 +650,6 @@ export default createStore({
       });
       const stateObj = purchaseDtoToState(created);
       commit("addPurchase", stateObj);
-      // refresh current purchases page so UI updates immediately
       await dispatch("fetchPurchaseRecordsPage", {
         pageNumber: getters.purchaseRecordsPageNumber,
         pageSize: getters.purchaseRecordsPageSize,
@@ -654,7 +659,6 @@ export default createStore({
     async updatePurchase({ commit, getters, dispatch }, payload) {
       if (!getters.isAdmin) throw new Error("Not allowed");
       const dto = purchaseStateToDto(payload);
-      // Auto-calc total cost on update as well
       const qty = Number(dto.quantity) || 0;
       const unit = Number(dto.unitPrice) || 0;
       dto.totalCost = Number((qty * unit).toFixed(2));
