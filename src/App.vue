@@ -18,7 +18,7 @@
             :key="m.path || idx"
             :to="idx === 0 ? '/dashboard' : undefined"
           >
-            {{ idx === 0 ? 'Dashboard' : (m.name || m.path) }}
+            {{ idx === 0 ? "Dashboard" : m.name || m.path }}
           </el-breadcrumb-item>
         </el-breadcrumb>
         <div class="header-controls">
@@ -72,9 +72,12 @@
       </el-aside>
 
       <el-main class="app-main">
-        <transition name="fade-slide" mode="out-in">
-          <router-view />
-        </transition>
+        <!-- FIX: Updated router-view transition syntax -->
+        <router-view v-slot="{ Component }">
+          <transition name="fade-slide" mode="out-in">
+            <component :is="Component" />
+          </transition>
+        </router-view>
       </el-main>
     </el-container>
   </el-container>

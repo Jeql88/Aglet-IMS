@@ -1,6 +1,7 @@
 import { createStore } from "vuex";
 import { getJson, postJson, putJson, deleteJson } from "@/api/http";
 import websocketService from "@/services/websocket";
+import { ElNotification } from "element-plus";
 
 const LOW_STOCK_THRESHOLD = 2;
 
@@ -168,6 +169,11 @@ export default createStore({
       stockTransactions: [],
       purchaseRecords: [],
     },
+
+    // State for notification handling
+    notificationTimeout: null,
+    pendingNotifications: [],
+    processedTransactions: [],
 
     shoesPage: {
       items: [],
@@ -454,7 +460,7 @@ export default createStore({
   },
 
   actions: {
-    initWebSocket({ commit }) {
+    initWebSocket({ commit, dispatch, state }) {
       websocketService.connect();
 
       websocketService.on("stock_changed", (message) => {
@@ -475,6 +481,26 @@ export default createStore({
           };
           commit("addTransactionFromWebSocket", tx);
         }
+
+        // FIX: Handle notifications centrally
+        if (message.transactionType === "Out") {
+          const txId = message.transactionId;
+          if (state.processedTransactions.includes(txId)) {
+            return; // De-duplication
+          }
+          state.processedTransactions.push(txId);
+          setTimeout(() => {
+            const index = state.processedTransactions.indexOf(txId);
+            if (index > -1) state.processedTransactions.splice(index, 1);
+          }, 5000);
+
+          clearTimeout(state.notificationTimeout);
+          state.pendingNotifications.push(message);
+          state.notificationTimeout = setTimeout(
+            () => dispatch("showGroupedNotification"),
+            150
+          );
+        }
       });
 
       websocketService.on("connected", () => {
@@ -484,6 +510,36 @@ export default createStore({
       websocketService.on("disconnected", () => {
         console.log("[Store] WebSocket disconnected");
       });
+    },
+
+    showGroupedNotification({ state }) {
+      const count = state.pendingNotifications.length;
+      if (count === 0) return;
+
+      let title = "Sale Processed";
+      let message;
+
+      if (count === 1) {
+        const notification = state.pendingNotifications[0];
+        const shoe = state.data.shoes.find(
+          (s) => s.ShoeID === notification.shoeId
+        );
+        const shoeName = shoe
+          ? `${shoe.Brand} ${shoe.Model}`
+          : `Shoe ID #${notification.shoeId}`;
+        message = `${shoeName} stock updated by ${notification.change}. New count: ${notification.currentStock}.`;
+      } else {
+        message = `${count} items had their stock levels updated following a new sale.`;
+      }
+
+      ElNotification({
+        title: title,
+        message: message,
+        type: "success",
+        duration: 5000,
+      });
+
+      state.pendingNotifications = [];
     },
 
     async loadAll({ commit }) {
