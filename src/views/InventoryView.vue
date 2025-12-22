@@ -87,8 +87,20 @@
           :page-size="shoesPageSize"
           :current-page="shoesPageNumber"
           :page-sizes="[10, 20, 50]"
-          @current-change="n => $store.dispatch('fetchShoesPage', { pageNumber: n, pageSize: shoesPageSize })"
-          @size-change="s => $store.dispatch('fetchShoesPage', { pageNumber: shoesPageNumber, pageSize: s })"
+          @current-change="
+            (n) =>
+              $store.dispatch('fetchShoesPage', {
+                pageNumber: n,
+                pageSize: shoesPageSize,
+              })
+          "
+          @size-change="
+            (s) =>
+              $store.dispatch('fetchShoesPage', {
+                pageNumber: shoesPageNumber,
+                pageSize: s,
+              })
+          "
         />
       </div>
     </el-card>
@@ -141,8 +153,11 @@
             v-model="form.CurrentStock"
             :min="0"
             :step="1"
-            :disabled="!canCrudShoes"
+            :disabled="true"
           />
+          <div style="font-size: 12px; color: #909399; margin-top: 4px">
+            Stock is managed via Stock Transactions and Purchase Records
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>

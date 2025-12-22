@@ -124,7 +124,8 @@ function formatDateISO(dateStr) {
 async function fetchAllPaged(path, mapItem, pageSize = 100) {
   let pageNumber = 1;
   let out = [];
-  while (true) {
+  let hasMore = true;
+  while (hasMore) {
     const res = await getJson(path, { pageNumber, pageSize });
     if (Array.isArray(res)) {
       out = res.map(mapItem);
@@ -133,8 +134,11 @@ async function fetchAllPaged(path, mapItem, pageSize = 100) {
     const data = res?.data ?? res?.Data ?? [];
     const total = res?.totalCount ?? res?.TotalCount ?? data.length;
     out = out.concat((data || []).map(mapItem));
-    if (out.length >= total || data.length === 0) break;
-    pageNumber += 1;
+    if (out.length >= total || data.length === 0) {
+      hasMore = false;
+    } else {
+      pageNumber += 1;
+    }
   }
   return out;
 }
@@ -558,6 +562,7 @@ export default createStore({
         pageNumber: getters.shoesPageNumber,
         pageSize: getters.shoesPageSize,
       });
+      await dispatch("loadAll");
       return stateObj;
     },
     async updateShoe({ commit, getters, dispatch }, payload) {
@@ -569,6 +574,7 @@ export default createStore({
         pageNumber: getters.shoesPageNumber,
         pageSize: getters.shoesPageSize,
       });
+      await dispatch("loadAll");
     },
     async deleteShoe({ commit, getters, dispatch }, id) {
       if (!getters.canDeleteMasterData) throw new Error("Not allowed");
@@ -578,6 +584,7 @@ export default createStore({
         pageNumber: getters.shoesPageNumber,
         pageSize: getters.shoesPageSize,
       });
+      await dispatch("loadAll");
     },
 
     async addSource({ commit, getters }, payload) {
@@ -613,7 +620,7 @@ export default createStore({
       const stateObj = stockTxDtoToState(created);
       commit("addTransaction", stateObj);
       await dispatch("fetchStockTransactionsPage", {
-        pageNumber: getters.stockTransactionsPageNumber,
+        pageNumber: 1,
         pageSize: getters.stockTransactionsPageSize,
       });
       return stateObj;
@@ -624,7 +631,7 @@ export default createStore({
       await putJson(`/StockTransmission/${dto.transactionId}`, dto);
       commit("updateTransaction", payload);
       await dispatch("fetchStockTransactionsPage", {
-        pageNumber: getters.stockTransactionsPageNumber,
+        pageNumber: 1,
         pageSize: getters.stockTransactionsPageSize,
       });
     },
@@ -633,7 +640,7 @@ export default createStore({
       await deleteJson(`/StockTransmission/${id}`);
       commit("deleteTransaction", id);
       await dispatch("fetchStockTransactionsPage", {
-        pageNumber: getters.stockTransactionsPageNumber,
+        pageNumber: 1,
         pageSize: getters.stockTransactionsPageSize,
       });
     },
@@ -654,6 +661,7 @@ export default createStore({
         pageNumber: getters.purchaseRecordsPageNumber,
         pageSize: getters.purchaseRecordsPageSize,
       });
+      await dispatch("loadAll");
       return stateObj;
     },
     async updatePurchase({ commit, getters, dispatch }, payload) {
@@ -668,6 +676,7 @@ export default createStore({
         pageNumber: getters.purchaseRecordsPageNumber,
         pageSize: getters.purchaseRecordsPageSize,
       });
+      await dispatch("loadAll");
     },
     async deletePurchase({ commit, getters, dispatch }, id) {
       if (!getters.isAdmin) throw new Error("Not allowed");
@@ -677,6 +686,7 @@ export default createStore({
         pageNumber: getters.purchaseRecordsPageNumber,
         pageSize: getters.purchaseRecordsPageSize,
       });
+      await dispatch("loadAll");
     },
   },
 

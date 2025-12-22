@@ -150,8 +150,20 @@
           :page-size="stockTransactionsPageSize"
           :current-page="stockTransactionsPageNumber"
           :page-sizes="[10, 20, 50]"
-          @current-change="n => $store.dispatch('fetchStockTransactionsPage', { pageNumber: n, pageSize: stockTransactionsPageSize })"
-          @size-change="s => $store.dispatch('fetchStockTransactionsPage', { pageNumber: stockTransactionsPageNumber, pageSize: s })"
+          @current-change="
+            (n) =>
+              $store.dispatch('fetchStockTransactionsPage', {
+                pageNumber: n,
+                pageSize: stockTransactionsPageSize,
+              })
+          "
+          @size-change="
+            (s) =>
+              $store.dispatch('fetchStockTransactionsPage', {
+                pageNumber: stockTransactionsPageNumber,
+                pageSize: s,
+              })
+          "
         />
       </div>
     </el-card>
@@ -252,13 +264,33 @@ export default {
         Notes: "",
       },
       rules: {
-        ShoeID: [{ required: true, message: "Shoe is required", trigger: "change" }],
-        TransactionType: [{ required: true, message: "Type is required", trigger: "change" }],
-        Quantity: [
-          { required: true, message: "Quantity is required", trigger: "change" },
-          { validator: (_r, v, cb) => (Number(v) > 0 ? cb() : cb(new Error("Quantity must be greater than 0"))), trigger: "change" }
+        ShoeID: [
+          { required: true, message: "Shoe is required", trigger: "change" },
         ],
-        Date: [{ required: true, message: "DateTime is required", trigger: "change" }],
+        TransactionType: [
+          { required: true, message: "Type is required", trigger: "change" },
+        ],
+        Quantity: [
+          {
+            required: true,
+            message: "Quantity is required",
+            trigger: "change",
+          },
+          {
+            validator: (_r, v, cb) =>
+              Number(v) > 0
+                ? cb()
+                : cb(new Error("Quantity must be greater than 0")),
+            trigger: "change",
+          },
+        ],
+        Date: [
+          {
+            required: true,
+            message: "DateTime is required",
+            trigger: "change",
+          },
+        ],
       },
       resizeTimeout: null,
     };
@@ -338,8 +370,8 @@ export default {
         );
       }
 
-      // Sort by date desc
-      return rows.sort((a, b) => new Date(b.Date) - new Date(a.Date));
+      // Backend already sorts by date desc, no need to re-sort
+      return rows;
     },
     totalIn() {
       return this.rowsFilteredSorted
